@@ -4,6 +4,8 @@ A cloud governance and FinOps review service for normalized inventory changes, T
 
 [Service setup and API](docs/service.md) · [Static browser demo](https://harsh-h4x.github.io/demos/praetor/) · [OpenAPI](docs/openapi.json)
 
+[Architecture diagram](docs/architecture.md) · [Local benchmark and reproducibility](docs/benchmark.md)
+
 No public backend is deployed or verified. The service does not enumerate real cloud accounts, execute changes, check live billing or authorize deployment. Use normalized, authorized inputs; synthetic fixtures are provided.
 
 ## Authenticated review service (v1 API)
