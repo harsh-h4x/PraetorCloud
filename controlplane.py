@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager, asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import hashlib
 import json
 import logging
@@ -23,8 +23,9 @@ from starlette.concurrency import run_in_threadpool
 
 import praetor
 import posture
+import service_health
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 LIMIT = praetor.MAX_BYTES
 MAX_REVIEWS_PER_ORG = 2000
 IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -65,6 +66,17 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS reviews_org_created ON reviews(org_id,created_at,id)",
 ]
 
+MIGRATION_2 = [
+    """CREATE TABLE IF NOT EXISTS public_health_refresh (
+    provider TEXT PRIMARY KEY, next_refresh_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS public_health_snapshots (
+    id TEXT PRIMARY KEY, provider TEXT NOT NULL, observed_at TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK(outcome IN ('ok','unavailable')),
+    summary_json TEXT, error TEXT)""",
+    "CREATE INDEX IF NOT EXISTS public_health_provider_time ON public_health_snapshots(provider,observed_at,id)",
+]
+
+
 class DB:
     def __init__(self, url: str):
         self.url = url
@@ -104,10 +116,16 @@ class DB:
             if self.postgres:
                 self.run(c,"SET LOCAL lock_timeout = '10s'")
                 self.run(c,"SELECT pg_advisory_xact_lock(7218041)")
-            for sql in SCHEMA: self.run(c,sql)
-            self.run(c,"INSERT INTO schema_migrations(version) VALUES (?) ON CONFLICT(version) DO NOTHING",(SCHEMA_VERSION,))
-            latest=self.run(c,"SELECT MAX(version) AS version FROM schema_migrations").fetchone()["version"]
-            if latest!=SCHEMA_VERSION: raise RuntimeError("Unsupported database schema version")
+            # Check the existing version before applying forward-only changes.
+            self.run(c,SCHEMA[0])
+            latest=self.run(c,"SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations").fetchone()["version"]
+            if latest>SCHEMA_VERSION: raise RuntimeError("Unsupported database schema version")
+            if latest<1:
+                for sql in SCHEMA[1:]: self.run(c,sql)
+                self.run(c,"INSERT INTO schema_migrations(version) VALUES (1)")
+            if latest<2:
+                for sql in MIGRATION_2: self.run(c,sql)
+                self.run(c,"INSERT INTO schema_migrations(version) VALUES (2)")
 
     def bootstrap(self, org: str, token: str):
         if not IDENTIFIER.fullmatch(org) or not TOKEN.fullmatch(token):
@@ -150,6 +168,8 @@ class ReviewCreate(Model):
     rates:dict[str,Any] | None=None
     before:dict[str,Any] | None=None
     after:dict[str,Any] | None=None
+class HealthRefresh(Model):
+    pass
 class DecisionCreate(Model):
     decision:Literal["approve_review","request_changes"]
     note:str=Field(min_length=1,max_length=1000)
@@ -248,6 +268,52 @@ def create_app(db: DB | None=None) -> FastAPI:
             if v!=SCHEMA_VERSION: raise RuntimeError()
         except Exception: return JSONResponse({"status":"unavailable"},503)
         return {"status":"ok","schema_version":v}
+    def health_state(d,c,provider):
+        spec=service_health.SOURCES[provider]
+        def read_row(only_success=False):
+            q="SELECT observed_at,outcome,summary_json,error FROM public_health_snapshots WHERE provider=?"
+            if only_success:q+=" AND outcome='ok'"
+            row=d.run(c,q+" ORDER BY observed_at DESC,id DESC LIMIT 1",(provider,)).fetchone()
+            if row is None:return None
+            row=dict(row)
+            row["summary"]=json.loads(row.pop("summary_json")) if row["summary_json"] is not None else None
+            row.pop("summary_json",None)
+            return row
+        lease=d.run(c,"SELECT next_refresh_at FROM public_health_refresh WHERE provider=?",(provider,)).fetchone()
+        return {"provider":provider,"name":spec["name"],"source":spec["url"],"scope":spec["scope"],
+                "latest_attempt":read_row(),"last_success":read_row(True),"next_refresh_at":lease["next_refresh_at"] if lease else None}
+
+    @app.get("/api/v1/service-health")
+    def public_health(p=Depends(principal),d:DB=Depends(database)):
+        with d.transaction() as c:return [health_state(d,c,k) for k in service_health.SOURCES]
+
+    @app.post("/api/v1/service-health/{provider}/refresh")
+    def refresh_health(provider:Literal["azure","github"],data:HealthRefresh,p=Depends(principal),d:DB=Depends(database)):
+        require(p,"admin","reviewer")
+        # Shared public-data cache: persistent per-source throttles prevent abuse
+        # across organizations. No actor, tenant, credential or raw feed data is stored.
+        current=utc()
+        next_at=(datetime.now(timezone.utc)+timedelta(seconds=service_health.REFRESH_SECONDS)).isoformat().replace("+00:00","Z")
+        with d.transaction(write=True) as c:
+            d.run(c,"INSERT INTO public_health_refresh VALUES (?,?) ON CONFLICT(provider) DO NOTHING",(provider,"1970-01-01T00:00:00Z"))
+            locked=d.run(c,"UPDATE public_health_refresh SET next_refresh_at=? WHERE provider=? AND next_refresh_at<=?",(next_at,provider,current))
+            if not locked.rowcount:raise HTTPException(429,"Public source refresh cooldown; use saved results")
+        observed=utc()
+        summary=None
+        error=None
+        try:summary=service_health.fetch_summary(provider)
+        except service_health.FeedError as exc:error=str(exc)
+        observed=utc()
+        with d.transaction(write=True) as c:
+            d.run(c,"INSERT INTO public_health_snapshots VALUES (?,?,?,?,?,?)",(secrets.token_hex(16),provider,observed,"unavailable" if error else "ok",json.dumps(summary,separators=(",",":")) if summary is not None else None,error))
+            # Bound storage, retaining latest success separately if it is old.
+            d.run(c,"""DELETE FROM public_health_snapshots WHERE provider=? AND id NOT IN
+            (SELECT id FROM public_health_snapshots WHERE provider=? ORDER BY observed_at DESC,id DESC LIMIT 50)
+            AND id NOT IN (SELECT id FROM public_health_snapshots WHERE provider=? AND outcome='ok' ORDER BY observed_at DESC,id DESC LIMIT 1)""",(provider,provider,provider))
+            result=health_state(d,c,provider)
+        event("public_health_refreshed",provider=provider,outcome="unavailable" if error else "ok")
+        return result
+
     @app.get("/api/v1/me")
     def me(p=Depends(principal)): return p
     @app.get("/api/v1/members")

@@ -128,3 +128,7 @@ See [service setup, roles, deployment and API examples](docs/service.md) and [Op
 Captured from the [hosted Chromium integration run](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52098824358) using synthetic records and temporary credentials. This is a running service test, not a deployed production instance.
 
 For an alternative personal noncommercial free-tier hosting path, see [Vercel Hobby deployment](docs/vercel.md). Hosted mode requires verified PostgreSQL TLS.
+
+### Public service-health context
+
+The authenticated workspace now retains official Azure public RSS and GitHub developer-platform status summaries, last successful and attempted retrieval timestamps, and bounded manual refresh with provider-wide cooldown. See [service health boundaries](docs/service.md#public-service-health-context). An empty or unavailable public feed does not demonstrate cloud account availability. CI uses deterministic fixtures; no live account access.

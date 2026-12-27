@@ -12,7 +12,12 @@ with tempfile.TemporaryDirectory() as tmp:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
     base=f"http://127.0.0.1:{port}"
-    proc=subprocess.Popen([sys.executable,"-m","uvicorn","controlplane:app","--host","127.0.0.1","--port",str(port),"--no-access-log"],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    # Test-only deterministic public-feed transport; live provider availability is not asserted by CI.
+    launch_code="""import service_health, uvicorn, sys
+service_health.fetch_summary=lambda provider: {"reported_feed_items":0,"provider_updated_at":"2026-01-01T00:00:00Z","latest_item_published_at":None} if provider=="azure" else {"indicator":"none","reported_status":"Operational","provider_updated_at":"2026-01-01T00:00:00Z"}
+uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log=False)
+"""
+    proc=subprocess.Popen([sys.executable,"-c",launch_code,str(port)],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
             try:
@@ -45,6 +50,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.locator("#newCredential")).to_be_hidden()
                 return value
             login(token,"admin")
+            page.get_by_role("button",name="Refresh Azure public RSS").click()
+            expect(page.get_by_text("Reported RSS items")).to_be_visible()
+            expect(page.get_by_text("Public feed refreshed.")).to_be_visible()
             reviewer=issue("reviewer-one","reviewer")
             viewer=issue("viewer-one","viewer")
             page.get_by_role("button",name="Create review").click()
@@ -68,6 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
             login(viewer,"viewer")
             expect(page.locator("#createPanel")).to_be_hidden()
             expect(page.locator("#membersPanel")).to_be_hidden()
+            expect(page.get_by_role("button",name="Refresh Azure public RSS")).to_have_count(0)
+            expect(page.get_by_text("Reported RSS items")).to_be_visible()
             page.get_by_role("button",name="Open",exact=True).click()
             expect(page.locator("#decisionForm")).to_be_hidden()
             expect(page.locator("#decisionInfo")).to_contain_text("approve_review")
@@ -85,6 +95,6 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator("#workspace")).to_be_hidden()
             assert not errors,errors
             browser.close()
-        print("Authenticated Chromium workflow: login, member issuance, plan review, tenant isolation, independent decision, viewer permissions, export, reload logout PASS")
+        print("Authenticated Chromium workflow: login, member issuance, plan review, tenant isolation, independent decision, viewer permissions, deterministic public-health fixture transport, export, reload logout PASS")
     finally:
         proc.terminate();proc.wait(timeout=10)

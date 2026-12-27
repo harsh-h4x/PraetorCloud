@@ -21,6 +21,83 @@
         }
       }
     },
+    "/api/v1/service-health": {
+      "get": {
+        "summary": "Public Health",
+        "operationId": "public_health_api_v1_service_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/service-health/{provider}/refresh": {
+      "post": {
+        "summary": "Refresh Health",
+        "operationId": "refresh_health_api_v1_service_health__provider__refresh_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "azure",
+                "github"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthRefresh"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "summary": "Me",
@@ -407,6 +484,12 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthRefresh": {
+        "properties": {},
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HealthRefresh"
       },
       "MemberCreate": {
         "properties": {

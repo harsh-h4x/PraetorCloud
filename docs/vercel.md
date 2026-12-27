@@ -25,7 +25,7 @@ limits. It does not provision any account, paid resource, or database.
    after initialization, then redeploy; it is not possible to reset access by
    re-setting bootstrap secrets after an organization exists.
 4. Deploy only on Hobby; stop if the host requires a card or a paid tier.
-   Open `/health`, verify a 200 response with schema version 1, then visit
+   Open `/health`, verify a 200 response with schema version 2, then visit
    `/` and verify the login page and CSS/JS assets. Check a no-token request to
    `/api/v1/me` returns 401. Sign in with the private bootstrap token and
    create a synthetic review. Issue a separate reviewer token and record a

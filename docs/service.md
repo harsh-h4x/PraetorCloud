@@ -11,7 +11,7 @@ and export hashes detect accidental changes; they are not digital signatures.
 Architecture: ASGI/FastAPI -> role and organization checks -> transactional review store.
 The version-1 migration creates organizations, credential hashed principals, reviews,
 decisions and tenant-scoped foreign keys. A separate schema_migrations table records the
-schema version; startup is idempotent. SQLite stores local data; PostgreSQL is the
+schema version; startup is idempotent. Version 2 adds a shared public service-health summary cache and per-source cooldown. SQLite stores local data; PostgreSQL is the
 hosted database path. Both adapters use parameterized queries. A PostgreSQL deployment
 should require TLS and enforce restricted credentials and access controls at the provider.
 
@@ -83,3 +83,29 @@ creating resources. No account or host has been automatically provisioned.
 The service root now serves the same-origin authenticated workspace, including saved review history, independent decisions, evidence export, and administrator member management. The login view contains no private data. Credentials are kept in the current tab memory, not persistent storage, cookies, or URL parameters; reload/sign-out clears the session. The public static demo remains separate and cannot access private records. Browser tests exercise real HTTP requests and tenant separation using generated throwaway credentials.
 
 For personal noncommercial free-tier alternate hosting, see [Vercel Hobby setup](vercel.md).
+
+## Public service-health context
+
+Authenticated users can read shared public status snapshots in the workspace.
+Reviewers and administrators can request one refresh per source every 120 seconds
+(service-wide, across organizations). No arbitrary URLs, headers, cloud account,
+resource enumeration or credentials are accepted. The request is read-only,
+fixed HTTPS with redirects rejected, bounded response size (128 KiB) and
+five-second I/O timeout. A failed fetch preserves the last successful snapshot
+and records the sanitized failure and latest retrieval time; absence of public
+data does not establish service availability. The database retains the 50 most
+recent attempts per provider plus the latest successful attempt if older.
+No requesting member or organization ID is retained alongside public snapshots.
+
+- [Azure public RSS](https://learn.microsoft.com/en-us/azure/service-health/azure-status-overview):
+  feed item count, source build timestamp and latest item time only.
+  An empty feed does not establish all Azure regions or subscriptions are healthy.
+- [GitHub Status](https://www.githubstatus.com/api): developer-platform
+  overall indicator and source update time; a dependency signal, not a cloud
+  account status or repository check.
+
+Endpoints: GET /api/v1/service-health and POST /api/v1/service-health/{provider}/refresh
+with an empty JSON object (reviewer/admin only). CI uses deterministic stub transport
+with real parsing, persistence and browser workflows, not live-provider availability.
+Live status can be unavailable from some execution networks; the UI reports that
+rather than substituting synthetic data for real results.

@@ -23,6 +23,22 @@ class HostedConfigurationTests(unittest.TestCase):
         with patch.dict(os.environ,{"PRAETOR_HOSTED":"1","DATABASE_URL":"postgresql://example.invalid/db?sslmode=verify-full&sslrootcert=system"},clear=True):
             self.assertTrue(configured_db().postgres)
 
+class MigrationTests(unittest.TestCase):
+    def test_upgrade_existing_v1_preserves_members(self):
+        from controlplane import SCHEMA
+        with tempfile.TemporaryDirectory() as directory:
+            db=DB("sqlite:///"+str(Path(directory)/"v1.db"))
+            with db.transaction(write=True) as c:
+                for sql in SCHEMA:db.run(c,sql)
+                db.run(c,"INSERT INTO schema_migrations VALUES (1)")
+                db.run(c,"INSERT INTO organizations VALUES (?,?)",("existing","2026-01-01T00:00:00Z"))
+                token=secrets.token_urlsafe(32)
+                db.run(c,"INSERT INTO principals(id,org_id,label,role,token_hash,created_at) VALUES (?,?,?,?,?,?)",("existing-admin","existing","admin","admin",digest_token(token),"2026-01-01T00:00:00Z"))
+            db.migrate()
+            with TestClient(create_app(db)) as client:
+                self.assertEqual(client.get("/health").json()["schema_version"],2)
+                self.assertEqual(client.get("/api/v1/me",headers={"Authorization":"Bearer "+token}).json()["org_id"],"existing")
+                self.assertEqual(client.get("/api/v1/service-health",headers={"Authorization":"Bearer "+token}).status_code,200)
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -55,7 +71,7 @@ class ServiceTests(unittest.TestCase):
         self.assertFalse(self.db.bootstrap("never-created",other))
         self.assertEqual(self.client.get("/api/v1/me",headers=self.headers(other)).status_code,401)
     def test_health_auth_and_spec(self):
-        self.assertEqual(self.client.get("/health").json()["schema_version"],1)
+        self.assertEqual(self.client.get("/health").json()["schema_version"],2)
         self.assertEqual(self.client.get("/api/v1/me").status_code,401)
         self.assertEqual(self.client.get("/api/v1/me",headers=self.headers("x"*43)).status_code,401)
         self.assertEqual(self.client.get("/api/v1/me",headers=self.headers()).json()["org_id"],self.org)
@@ -110,6 +126,35 @@ class ServiceTests(unittest.TestCase):
         with TestClient(create_app(self.db)) as second:
             saved=second.get("/api/v1/reviews/"+data["id"],headers=self.headers()).json()
             self.assertEqual(saved,data)
+    def test_public_health_roles_persistence_cooldown_and_failures(self):
+        from unittest.mock import patch
+        import service_health
+        self.assertEqual(self.client.get("/api/v1/service-health").status_code,401)
+        viewer=self.member("viewer")
+        self.assertEqual(self.client.post("/api/v1/service-health/azure/refresh",headers=self.headers(viewer["token"]),json={}).status_code,403)
+        self.assertEqual(self.client.post("/api/v1/service-health/invalid/refresh",headers=self.headers(),json={}).status_code,422)
+        self.assertEqual(self.client.post("/api/v1/service-health/azure/refresh",headers=self.headers(),json={"url":"https://example.invalid"}).status_code,422)
+        # Shared cache in actual CI DB: reset only synthetic test DB rows.
+        with self.db.transaction(write=True) as c:
+            self.db.run(c,"DELETE FROM public_health_refresh")
+            self.db.run(c,"DELETE FROM public_health_snapshots")
+        summary={"reported_feed_items":0,"provider_updated_at":"2026-12-27T00:00:00Z","latest_item_published_at":None}
+        with patch("service_health.fetch_summary",return_value=summary) as fetch:
+            result=self.client.post("/api/v1/service-health/azure/refresh",headers=self.headers(),json={})
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()["last_success"]["summary"],summary)
+            self.assertEqual(self.client.post("/api/v1/service-health/azure/refresh",headers=self.headers(self.foreign),json={}).status_code,429)
+            fetch.assert_called_once_with("azure")
+        with self.db.transaction(write=True) as c:self.db.run(c,"UPDATE public_health_refresh SET next_refresh_at='1970-01-01T00:00:00Z' WHERE provider='azure'")
+        with patch("service_health.fetch_summary",side_effect=service_health.FeedError("timeout")):
+            second=self.client.post("/api/v1/service-health/azure/refresh",headers=self.headers(),json={})
+            self.assertEqual(second.json()["latest_attempt"]["error"],"timeout")
+            self.assertEqual(second.json()["last_success"]["summary"],summary)
+        with TestClient(create_app(self.db)) as other:
+            result=other.get("/api/v1/service-health",headers=self.headers(viewer["token"])).json()[0]
+            self.assertEqual(result["latest_attempt"]["outcome"],"unavailable")
+            self.assertEqual(result["last_success"]["summary"],summary)
+            self.assertNotIn("actor",result)
     def test_duplicate_and_invalid_bodies(self):
         h={**self.headers(),"Content-Type":"application/json"}
         r=self.client.post("/api/v1/reviews",headers=h,content=b'{"kind":"plan","kind":"posture","budget":100}')
