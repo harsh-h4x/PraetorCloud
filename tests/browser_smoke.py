@@ -6,7 +6,7 @@ import io, os, json
 ROOT=Path(__file__).resolve().parents[1]
 frames=[]
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path=os.environ.get("CHROMIUM","/usr/bin/chromium"),headless=True,args=['--no-sandbox'])
+    b=p.chromium.launch(executable_path=os.environ.get("CHROMIUM"),headless=True,args=['--no-sandbox'])
     page=b.new_page(viewport={'width':1200,'height':850})
     errors=[]
     page.on("pageerror",lambda e:errors.append(str(e)))
