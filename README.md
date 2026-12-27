@@ -1,2 +1,51 @@
 # PraetorCloud
-Offline cloud deployment readiness and FinOps change-review lab with reproducible budget evidence
+
+**Offline deployment-readiness and FinOps change review.** A recruiter-oriented cloud engineering lab that answers: what is about to change, what might be charged, what needs human review, and what evidence identifies that decision?
+
+> No cloud credentials or costs are required. This is a working local prototype, not a production authorization system or a live cloud integration.
+
+## Run
+
+Python 3.10+ only, no third-party packages.
+
+```sh
+python praetor.py serve
+# open http://127.0.0.1:8080
+python praetor.py review fixtures/plan.json fixtures/rates.json --budget 100
+python -m unittest discover -s tests -v
+```
+
+The demo generates $120 in known new monthly charges ($35 instance + $85 database), $35 known removed monthly cost and $85 known net change. Because one deletion and one unestimated update exist, and gross known charges exceed the $100 change budget, the disposition is REVIEW REQUIRED. CLI exits 1 for such a report, 2 for invalid input, 0 for no flags. A reviewer can acknowledge or defer the report and copy the self-attested receipt; it is not a cryptographically authenticated approval or deploy command.
+
+## Architecture
+```
+Sanitized Terraform plan + static rate table + change budget
+                 |
+         bounded JSON validation
+                 |
+       action inventory + cost model
+                 |
+        review-required policy gates
+                 |
+      deterministic report hash
+           /                 \\
+      CLI JSON          local dashboard
+                            |
+                    reviewer acknowledgement
+                    (bound to report digest)
+```
+
+## Engineering decisions
+* Uses the `resource_changes` subset of Terraform JSON plans. Omit all attributes, provider metadata, addresses or values when preparing sanitized input for this tool; only type and actions inform calculations. Unsupported actions are flagged.
+* Rates are explicit per-resource monthly USD assumptions, not provider quotes. Unknown rates and size/configuration changes remain visibly unestimated. Gross new-resource charges are compared conservatively without offsetting deletions. It does not estimate whole-account costs, usage, discounts, region changes, tax or actual billing.
+* Hashes use deterministic Python JSON serialization; this is not a signature or standardized cross-language canonicalization. The whole supplied input is hashed, so do not use sensitive plans. Receipt binds to report, not verified identity. 
+* HTTP binds localhost only, no persistence, no production login, no scripts or outbound requests; review is manual. Do not expose on the Internet.
+* GitHub Actions checks the Python suite. Dockerfile provides a local reproducible runtime, but the app listens on loopback only; use the native Python run command for the dashboard.
+
+## Recruiter walkthrough
+1. Show the synthetic plan and rate assumptions; explain limitations of static cost estimation.
+2. Generate a review with a $100 gross-change budget. Explain why a net estimate alone would miss the gross spending gate.
+3. Show unestimated update and deletion flags. Record a defer/acknowledgement; point to report and receipt digests.
+4. Demonstrate unit tests and health endpoint. Explain the production extension: authenticated separate reviewer identity, durable audit store, OIDC-backed CI approval, authoritative billing data and independent deployment service. Those extensions are not implemented.
+
+MIT license. Synthetic fixture data only.
