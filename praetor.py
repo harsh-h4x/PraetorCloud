@@ -80,7 +80,7 @@ BASE=Path(__file__).resolve().parent
 def render(form=None, report=None, review_receipt=None,error=None):
     form=form or {}
     plan=form.get("plan",(BASE/"fixtures/plan.json").read_text()); rates=form.get("rates",(BASE/"fixtures/rates.json").read_text())
-    parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PraetorCloud | Deployment review</title><style>',STYLE,'</style></head><body><header><div>OFFLINE CLOUD ENGINEERING / REVIEW LAB</div><h1>PraetorCloud</h1><p>Review planned infrastructure changes, model monthly impact using your assumptions, and capture decision evidence before deployment. No cloud connections or infrastructure changes.</p></header><main>']
+    parts=['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PraetorCloud | Deployment review</title><style>',STYLE,'</style></head><body><header><div>OFFLINE CLOUD ENGINEERING / REVIEW LAB</div><a style="color:white" href="/posture">Multi-cloud governance</a><h1>PraetorCloud</h1><p>Review planned infrastructure changes, model monthly impact using your assumptions, and capture decision evidence before deployment. No cloud connections or infrastructure changes.</p></header><main>']
     if error: parts.append('<section class="warning">'+escape(error)+'</section>')
     if report:
         parts.append('<section><h2>Readiness review</h2><div class="'+("warning" if report["flags"] else "clean")+'"><strong>'+escape(report["status"])+'</strong> — not a deployment approval</div><div class="grid">')
@@ -99,20 +99,30 @@ class Handler(BaseHTTPRequestHandler):
     def send(self,status,body,kind="text/html; charset=utf-8"):
         self.send_response(status);self.send_header("Content-Type",kind);self.send_header("Content-Length",str(len(body)));self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");self.end_headers();self.wfile.write(body)
     def do_GET(self):
+        if self.path=="/posture":
+            import posture
+            return self.send(200,posture.render())
         if self.path=="/health": return self.send(200,b'{"status":"ok"}',"application/json")
         self.send(200,render()) if self.path=="/" else self.send(404,b"Not found","text/plain")
     def do_POST(self):
-        if self.path!="/": return self.send(404,b"Not found","text/plain")
+        if self.path not in ("/","/posture"): return self.send(404,b"Not found","text/plain")
         f={}
         try:
             if self.headers.get_content_type()!="application/x-www-form-urlencoded": raise ValueError("Unsupported form encoding")
             n=int(self.headers.get("Content-Length","0"))
             if not 0<n<=2*MAX_BYTES: raise ValueError("Invalid request length")
             f={k:v[0] for k,v in parse_qs(self.rfile.read(n).decode(),keep_blank_values=True,max_num_fields=8).items()}
+            if self.path=="/posture":
+                import posture
+                return self.send(200,posture.render(posture.assess(parse(f["before"]),parse(f["after"]),f["budget"]),f))
             r=review(parse(f["plan"]),parse(f["rates"]),f["budget"])
             rr=receipt(r,f.get("reviewer",""),f.get("decision","defer"),f.get("note","")) if f.get("reviewer","").strip() else None
             self.send(200,render(f,r,rr))
-        except (ValueError,KeyError,TypeError,RecursionError,OverflowError): self.send(400,render(error="Invalid inputs; check JSON, limits, budget and receipt values."))
+        except (ValueError,KeyError,TypeError,RecursionError,OverflowError):
+            if self.path=="/posture":
+                import posture
+                return self.send(400,posture.render(error=True))
+            self.send(400,render(error="Invalid inputs; check JSON, limits, budget and receipt values."))
     def log_message(self,*args): pass
 def read(path):
     with open(path,"rb") as f: b=f.read(MAX_BYTES+1)

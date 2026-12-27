@@ -1,0 +1,42 @@
+{
+  "schema_version": "1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "resources": [
+    {
+      "local_id": "sample-A",
+      "provider": "aws",
+      "kind": "compute",
+      "controls": {
+        "owner_assigned": true,
+        "backup_configured": true,
+        "encryption_documented": true,
+        "logging_documented": true
+      },
+      "estimated_monthly_usd": "40"
+    },
+    {
+      "local_id": "sample-B",
+      "provider": "azure",
+      "kind": "storage",
+      "controls": {
+        "owner_assigned": true,
+        "backup_configured": true,
+        "encryption_documented": true,
+        "logging_documented": true
+      },
+      "estimated_monthly_usd": "20"
+    },
+    {
+      "local_id": "sample-C",
+      "provider": "gcp",
+      "kind": "database",
+      "controls": {
+        "owner_assigned": true,
+        "backup_configured": true,
+        "encryption_documented": true,
+        "logging_documented": true
+      },
+      "estimated_monthly_usd": "30"
+    }
+  ]
+}

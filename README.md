@@ -49,3 +49,40 @@ Sanitized Terraform plan + static rate table + change budget
 4. Demonstrate unit tests and health endpoint. Explain the production extension: authenticated separate reviewer identity, durable audit store, OIDC-backed CI approval, authoritative billing data and independent deployment service. Those extensions are not implemented.
 
 MIT license. Synthetic fixture data only.
+
+## v0.2: Offline multi-cloud governance review
+
+Run the dashboard at `http://127.0.0.1:8080/posture` or use the CLI:
+
+```sh
+python posture.py fixtures/inventory-before.json fixtures/inventory-after.json --budget 100
+```
+
+The synthetic walkthrough includes AWS compute, Azure storage, and GCP database
+and compute records. The supplied current known estimate is **$140/month** versus
+a $100 budget; one estimate is unknown. Two existing records change, two are
+added, one is no longer supplied, and three controls require review. A removed
+record is not proof of cloud deletion.
+
+Normalized inventory schema: top-level schema_version "1", observed_at UTC
+timestamp ending Z, and resources array. Each resource has a unique opaque
+local_id (letters/digits/underscore/hyphen only), provider aws/azure/gcp,
+kind compute/storage/database, estimated_monthly_usd (nonnegative explicitly
+supplied estimate or null), and controls object with exactly owner_assigned,
+backup_configured, encryption_documented, logging_documented (true / false /
+null). Null means unknown, not a failed control. Original cloud exports must
+be sanitized and normalized by the operator; no provider collectors exist.
+Reports use opaque hashed evidence IDs, not raw resource identifiers. Hashes do
+not authenticate identity. Report findings are governance documentation checks,
+not a penetration test, provider verification, or compliance certification.
+
+The output includes interoperable events with schema_version "1", source
+"praetor-cloud", stable event_id, observed_at, event_type, severity
+(info/low/medium/high), summary, evidence_refs (opaque local IDs only).
+Read-only recommendations require human verification. No remediation execution,
+rollback, live connectors, multi-user auth, tenant isolation, persistence or
+production cloud deployment is implemented. A production design would require
+tenant-scoped authenticated data access and authorization, signed approval
+records, durable audited storage, and independent human-controlled deployment.
+Budget estimates reflect only normalized supplied assumptions and cannot be
+reconciled automatically to real bills.
