@@ -1,0 +1,88 @@
+import os
+import unittest
+import tempfile
+import secrets
+import json
+from pathlib import Path
+from fastapi.testclient import TestClient
+from controlplane import DB, create_app, digest_token
+
+FIXTURE=Path(__file__).resolve().parents[1]/"fixtures"
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.db=DB(os.environ.get("PRAETOR_TEST_DATABASE_URL") or "sqlite:///"+str(Path(self.tmp.name)/"reviews.db"))
+        self.db.migrate()
+        self.org="test-"+secrets.token_hex(5); self.other=self.org+"-other"
+        self.admin=secrets.token_urlsafe(32); self.foreign=secrets.token_urlsafe(32)
+        with self.db.transaction(write=True) as c:
+            for org,token in ((self.org,self.admin),(self.other,self.foreign)):
+                self.db.run(c,"INSERT INTO organizations VALUES (?,?)",(org,"2026-12-27T00:00:00Z"))
+                self.db.run(c,"INSERT INTO principals(id,org_id,label,role,token_hash,created_at) VALUES (?,?,?,?,?,?)",
+                            (org+"-admin",org,"admin","admin",digest_token(token),"2026-12-27T00:00:00Z"))
+        self.client=TestClient(create_app(self.db)); self.client.__enter__()
+    def tearDown(self):
+        self.client.__exit__(None,None,None)
+        self.tmp.cleanup()
+    def headers(self,token=None): return {"Authorization":"Bearer "+(token or self.admin)}
+    def member(self,role):
+        r=self.client.post("/api/v1/members",headers=self.headers(),json={"label":role,"role":role})
+        self.assertEqual(r.status_code,201);return r.json()
+    def review(self,token=None):
+        plan={"resource_changes":[{"type":"aws_instance","change":{"actions":["create"]}}]}
+        r=self.client.post("/api/v1/reviews",headers=self.headers(token),json={"kind":"plan","plan":plan,"rates":{"aws_instance":"120"},"budget":"100"})
+        self.assertEqual(r.status_code,201);return r.json()
+    def test_health_auth_and_spec(self):
+        self.assertEqual(self.client.get("/health").json()["schema_version"],1)
+        self.assertEqual(self.client.get("/api/v1/me").status_code,401)
+        self.assertEqual(self.client.get("/api/v1/me",headers=self.headers("x"*43)).status_code,401)
+        self.assertEqual(self.client.get("/api/v1/me",headers=self.headers()).json()["org_id"],self.org)
+        spec=self.client.get("/openapi.json").json()
+        self.assertIn("/api/v1/reviews",spec["paths"])
+        self.assertIn("HTTPBearer",spec["components"]["securitySchemes"])
+    def test_independent_approval_and_export(self):
+        reviewer=self.member("reviewer"); viewer=self.member("viewer"); r=self.review()
+        path="/api/v1/reviews/"+r["id"]
+        payload={"decision":"approve_review","note":"Confirmed review assumptions"}
+        self.assertEqual(self.client.post(path+"/decision",headers=self.headers(),json=payload).status_code,409)
+        self.assertEqual(self.client.post(path+"/decision",headers=self.headers(viewer["token"]),json=payload).status_code,403)
+        res=self.client.post(path+"/decision",headers=self.headers(reviewer["token"]),json=payload)
+        self.assertEqual(res.status_code,201)
+        self.assertEqual(res.json()["decision"]["reviewer_id"],reviewer["id"])
+        self.assertEqual(self.client.post(path+"/decision",headers=self.headers(reviewer["token"]),json=payload).status_code,409)
+        export=self.client.get(path+"/export",headers=self.headers(viewer["token"])).json()
+        self.assertEqual(export["review"]["decision"]["decision"],"approve_review")
+        self.assertEqual(len(export["export_sha256"]),64)
+    def test_isolation(self):
+        r=self.review(); path="/api/v1/reviews/"+r["id"]; h=self.headers(self.foreign)
+        self.assertEqual(self.client.get("/api/v1/reviews",headers=h).json(),[])
+        self.assertEqual(self.client.get(path,headers=h).status_code,404)
+        self.assertEqual(self.client.get(path+"/export",headers=h).status_code,404)
+        self.assertEqual(self.client.post(path+"/decision",headers=h,json={"decision":"approve_review","note":"test"}).status_code,404)
+        m=self.member("viewer")
+        self.assertEqual(self.client.delete("/api/v1/members/"+m["id"],headers=h).status_code,404)
+    def test_roles_revocation_and_payload(self):
+        viewer=self.member("viewer"); h=self.headers(viewer["token"])
+        self.assertEqual(self.client.get("/api/v1/members",headers=h).status_code,403)
+        self.assertEqual(self.client.post("/api/v1/members",headers=h,json={"label":"x","role":"admin"}).status_code,403)
+        self.assertEqual(self.client.post("/api/v1/reviews",headers=h,json={"kind":"plan","budget":100}).status_code,403)
+        self.assertEqual(self.client.post("/api/v1/reviews",headers=self.headers(),json={"kind":"plan","budget":1,"plan":{"resource_changes":[],"sensitive":"not accepted"},"rates":{}}).status_code,422)
+        self.assertEqual(self.client.delete("/api/v1/members/"+viewer["id"],headers=self.headers()).status_code,204)
+        self.assertEqual(self.client.get("/api/v1/me",headers=h).status_code,401)
+    def test_restart_and_posture(self):
+        before=json.loads((FIXTURE/"inventory-before.json").read_text()); after=json.loads((FIXTURE/"inventory-after.json").read_text())
+        r=self.client.post("/api/v1/reviews",headers=self.headers(),json={"kind":"posture","before":before,"after":after,"budget":"100"})
+        self.assertEqual(r.status_code,201)
+        data=r.json();self.assertEqual(data["report"]["cost_estimate"]["known_total_usd"],"140")
+        with TestClient(create_app(self.db)) as second:
+            saved=second.get("/api/v1/reviews/"+data["id"],headers=self.headers()).json()
+            self.assertEqual(saved,data)
+    def test_duplicate_and_invalid_bodies(self):
+        h={**self.headers(),"Content-Type":"application/json"}
+        r=self.client.post("/api/v1/reviews",headers=h,content=b'{"kind":"plan","kind":"posture","budget":100}')
+        self.assertEqual(r.status_code,400)
+        r=self.client.post("/api/v1/reviews",headers=h,content=b"x"*(1048577))
+        self.assertEqual(r.status_code,413)
+
+if __name__=="__main__": unittest.main()

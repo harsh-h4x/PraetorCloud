@@ -1,0 +1,84 @@
+# PraetorCloud review service
+
+## Boundaries
+
+This service stores normalized governance input reports and their review decisions.
+It does not accept full Terraform plans, provider credentials, or live account enumeration,
+and it cannot execute a deployment, change, rollback or remediation. Approval refers to
+the review record only. Never submit sensitive plan fragments or personal data. Report
+and export hashes detect accidental changes; they are not digital signatures.
+
+Architecture: ASGI/FastAPI -> role and organization checks -> transactional review store.
+The version-1 migration creates organizations, credential hashed principals, reviews,
+decisions and tenant-scoped foreign keys. A separate schema_migrations table records the
+schema version; startup is idempotent. SQLite stores local data; PostgreSQL is the
+hosted database path. Both adapters use parameterized queries. A PostgreSQL deployment
+should require TLS and enforce restricted credentials and access controls at the provider.
+
+| Role | Read reviews/export | Submit review | Decide another member's review | Manage members |
+|---|---|---|---|---|
+| Viewer | Yes | No | No | No |
+| Reviewer | Yes | Yes | Yes | No |
+| Admin | Yes | Yes | Yes | Yes |
+
+A decision is single-write and requires another principal, even for admins.
+Members are provisioned by their organization's admins; the initial admin is provisioned
+by an operator, via a one-time token. Bearer credentials are generated using the standard
+library's cryptographic randomness (32 bytes, URL-safe encoded); only SHA-256 token
+digests persist. They remain valid until revoked. There are no cookie sessions or
+cross-origin permissions; clients must send explicit Authorization headers. No password
+login, OIDC, MFA, self-registration, refresh tokens, or external identity federation is
+implemented yet. Do not use the current service for regulated or confidential workloads.
+Review quotas are bounded at 2,000 records per organization; the raw API body limit is
+1 MiB. Upstream request and resource rate limiting, monitoring, disaster recovery,
+backup/restore verification, credential expiry workflows, independent security review,
+and accessibility testing remain production hardening items.
+
+## API workflow
+
+Use a client that stores the bearer token securely; never commit it. The examples below
+use a shell variable set privately (avoid command-line history).
+
+```sh
+read -rs TOKEN
+export TOKEN
+curl --fail-with-body -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/me
+```
+
+- POST /api/v1/members (admin): {"label":"reviewer","role":"reviewer"} returns a newly generated token exactly once. Share it via a secure channel. It must never be logged.
+- POST /api/v1/reviews (reviewer/admin): {"kind":"plan","budget":"100","plan":{"resource_changes":[{"type":"aws_instance","change":{"actions":["create"]}}]},"rates":{"aws_instance":"120"}}.
+- Alternatively use {"kind":"posture","budget":"100","before":{...},"after":{...}}, with the two normalized inventory fixtures.
+- GET /api/v1/reviews?limit=50&offset=0, or GET /api/v1/reviews/{id}.
+- POST /api/v1/reviews/{id}/decision with a different reviewer's credential and {"decision":"approve_review","note":"Reviewed the supplied estimates"} (or "request_changes").
+- GET /api/v1/reviews/{id}/export returns the immutable report, recorded decision and export hash.
+- DELETE /api/v1/members/{id} revokes a member credential, preserving historic decisions.
+- GET /health checks schema availability; GET /openapi.json exposes the API contract.
+
+## Docker and hosted deployment
+
+Use a PostgreSQL connection URL from a database you control; put secrets into the hosting
+provider's secret environment settings, not a repository. Docker Compose consumes your
+external database URL and binds local development to loopback only:
+
+```sh
+docker compose up --build
+```
+
+Generate bootstrap token privately with
+`python -c 'import secrets; print(secrets.token_urlsafe(32))'`, store it securely, then
+set PRAETOR_BOOTSTRAP_ORG to a short opaque organization identifier and
+PRAETOR_BOOTSTRAP_TOKEN to that token. Startup only applies those values when the
+database has no organizations. Clear bootstrap secrets from the host after successful
+initialization; restarting or setting a new value does not reauthorize a revoked token.
+Additional organizations use the trusted operator CLI, not a public enrollment endpoint.
+
+The Render blueprint uses a free Docker web service with external PostgreSQL, e.g. an
+owner-configured Neon project. Use TLS in the DB URI, set the three secret values during
+deployment, allow only intended testers, confirm /health and /api/v1/me with their
+credentials, then test a synthetic review and export. Free hosting can sleep and has
+limited capacity. The service's public root and health report no tenant data. This is
+not a production hosting recommendation. Confirm provider costs and limitations before
+creating resources. No account or host has been automatically provisioned.
+
+A review service requires authentication for all record operations; there is no way
+to connect the public client-side demo to private records.
