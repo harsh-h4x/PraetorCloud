@@ -26,7 +26,7 @@ function metric(label,value){const a=document.createElement("article"),span=docu
 function usd(value){return new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(value))}
 async function history(){const n=session,rows=await request("/api/v1/reviews?limit="+pageSize+"&offset="+offset,"GET",undefined,n);if(n!==session)return;
  $("history").replaceChildren();$("total").textContent=rows.length;$("pending").textContent=rows.filter(r=>!r.decision).length;$("decided").textContent=rows.filter(r=>r.decision).length;
- for(const r of rows){const tr=document.createElement("tr");cell(tr,r.kind==="plan"?"Cost review":"Governance");cell(tr,r.created_at);cell(tr,r.decision??"Pending");cell(tr,"").append(button("Open",()=>openReview(r.id)));$("history").append(tr)}
+ for(const r of rows){const tr=document.createElement("tr");cell(tr,r.kind==="plan"?"Cost review":"Governance");cell(tr,r.created_at.replace("T"," ").slice(0,19)+" UTC");cell(tr,r.decision==="approve_review"?"Approved review":r.decision==="request_changes"?"Changes requested":"Pending");cell(tr,"").append(button("Open",()=>openReview(r.id)));$("history").append(tr)}
  if(!rows.length){const tr=document.createElement("tr"),td=cell(tr,"No saved reviews on this page.");td.colSpan=4;$("history").append(tr)}
  $("previous").disabled=offset===0;$("next").disabled=rows.length<pageSize;$("pageNumber").textContent="Page "+(Math.floor(offset/pageSize)+1)
 }
