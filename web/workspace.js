@@ -8,7 +8,7 @@ const say=s=>{$("status").textContent=s};
 const setHidden=(id,hidden)=>{$(id).hidden=hidden};
 function clearCredential(){$("issuedToken").value="";setHidden("newCredential",true);}
 function clearDetail(){selected=null;setHidden("detail",true);$("detailMeta").textContent="";$("report").textContent="";$("summaryCards").replaceChildren();$("decisionInfo").textContent="";$("note").value="";setHidden("decisionForm",true)}
-function logout(message="Signed out."){session++;token="";identity=null;offset=0;$("token").value="";$("identity").textContent="";setHidden("identity",true);setHidden("workspace",true);setHidden("login",false);$("history").replaceChildren();$("members").replaceChildren();$("healthCards").replaceChildren();$("reviewInput").value="";clearCredential();clearDetail();$("total").textContent="0";$("pending").textContent="0";$("decided").textContent="0";$("label").value="";say(message)}
+function logout(message="Signed out."){session++;token="";identity=null;offset=0;$("token").value="";$("identity").textContent="";setHidden("identity",true);setHidden("workspace",true);setHidden("login",false);$("history").replaceChildren();$("members").replaceChildren();$("healthCards").replaceChildren();$("retailCards").replaceChildren();$("reviewInput").value="";clearCredential();clearDetail();$("total").textContent="0";$("pending").textContent="0";$("decided").textContent="0";$("label").value="";say(message)}
 async function request(path,method="GET",body,expected=session){
  const options={method,credentials:"omit",cache:"no-store",headers:{"Authorization":"Bearer "+token}};
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
@@ -43,9 +43,9 @@ const controls={owner_assigned:true,backup_configured:true,encryption_documented
 const res=(local_id,provider,kind,cost,overrides={})=>({local_id,provider,kind,estimated_monthly_usd:cost,controls:{...controls,...overrides}});
 const postureFixture={kind:"posture",budget:"100",before:{schema_version:"1",observed_at:"2026-01-01T00:00:00Z",resources:[res("sample-aws","aws","compute","60")]},after:{schema_version:"1",observed_at:"2026-01-02T00:00:00Z",resources:[res("sample-aws","aws","compute","60"),res("sample-azure","azure","database","80",{backup_configured:false}),res("sample-gcp","gcp","storage",null,{logging_documented:null})]}};
 function fixture(){$("reviewInput").value=JSON.stringify($("kind").value==="plan"?planFixture:postureFixture,null,2)}
-async function health(){
- const n=session,rows=await request("/api/v1/service-health","GET",undefined,n);if(n!==session)return;
- $("healthCards").replaceChildren();
+async function publicCards(endpoint,container,retail){
+ const n=session,rows=await request(endpoint,"GET",undefined,n);if(n!==session)return;
+ $(container).replaceChildren();
  for(const r of rows){
   const a=document.createElement("article"),h=document.createElement("h3"),scope=document.createElement("p"),dl=document.createElement("dl"),link=document.createElement("a");
   h.textContent=r.name;scope.textContent=r.scope;link.href=r.source;link.target="_blank";link.rel="noreferrer";link.textContent="Official public source";
@@ -56,24 +56,28 @@ async function health(){
   if(latest?.error)attr("Failure",latest.error);
   if(last){
    attr("Last successful fetch",last.observed_at);
-   attr("Source update time",last.summary?.provider_updated_at);
+   if(!retail)attr("Source update time",last.summary?.provider_updated_at);
    if(r.provider==="azure")attr("Reported RSS items",last.summary?.reported_feed_items);
    if(r.provider==="github")attr("Provider indicator",last.summary?.reported_status);
+   if(retail){attr("Effective price since",last.summary?.effective_start_at);attr("Retail USD/hour",last.summary?.retail_hourly_usd);attr("Estimated USD per 730h month",last.summary?.estimated_monthly_usd);}
    if(latest?.outcome!=="ok")attr("Notice","Showing older successful data; latest fetch failed.");
   }
   if(r.next_refresh_at)attr("Next refresh after",r.next_refresh_at);
   a.append(h,scope,dl,link);
-  if(isWriter()){const b=button("Refresh "+r.name,async()=>{b.disabled=true;try{const updated=await request("/api/v1/service-health/"+encodeURIComponent(r.provider)+"/refresh","POST",{});await health();say(updated.latest_attempt?.outcome==="ok"?"Public feed refreshed.":"Feed unavailable; saved evidence retained.")}finally{b.disabled=false}});a.append(document.createElement("br"),b)}
-  $("healthCards").append(a);
+  if(isWriter()){const b=button("Refresh "+r.name,async()=>{b.disabled=true;try{const updated=await request(endpoint+"/"+encodeURIComponent(retail?r.preset:r.provider)+"/refresh","POST",{});await publicCards(endpoint,container,retail);say(updated.latest_attempt?.outcome==="ok"?(retail?"Retail quote refreshed.":"Public feed refreshed."):"Feed unavailable; saved evidence retained.")}finally{b.disabled=false}});a.append(document.createElement("br"),b)}
+  $(container).append(a);
  }
 }
+async function health(){return publicCards("/api/v1/service-health","healthCards",false)}
+async function pricing(){return publicCards("/api/v1/retail-prices","retailCards",true)}
 async function members(){const n=session,list=await request("/api/v1/members","GET",undefined,n);if(n!==session)return;$("members").replaceChildren();for(const m of list){const tr=document.createElement("tr");cell(tr,m.label);cell(tr,m.role);cell(tr,m.active?"Active":"Revoked");const td=cell(tr,"");if(m.active&&m.id!==identity.id)td.append(button("Revoke "+m.label,async()=>{if(!window.confirm("Revoke this member's token?"))return;await request("/api/v1/members/"+encodeURIComponent(m.id),"DELETE");await members();say("Credential revoked.")}));$("members").append(tr)}}
 async function run(task){try{await task()}catch(e){if(identity!==null)say(e.message||"Request failed");else if($("status").textContent==="")say("Sign-in failed.")}}
-$("loginForm").addEventListener("submit",e=>{e.preventDefault();const input=$("token").value;$("token").value="";if(!/^[A-Za-z0-9_-]{43,128}$/.test(input)){say("Invalid token format.");return}const n=++session;token=input;say("");run(async()=>{try{const p=await request("/api/v1/me","GET",undefined,n);if(n!==session)return;identity=p;$("identity").textContent=p.label+" · "+p.role+" · "+p.org_id;setHidden("identity",false);setHidden("login",true);setHidden("workspace",false);setHidden("createPanel",!isWriter());setHidden("membersPanel",p.role!=="admin");if(isWriter())fixture();await history();await health();if(p.role==="admin")await members();say("Connected.")}catch(e){if(n===session)logout(e.message||"Sign-in failed.")}})});
+$("loginForm").addEventListener("submit",e=>{e.preventDefault();const input=$("token").value;$("token").value="";if(!/^[A-Za-z0-9_-]{43,128}$/.test(input)){say("Invalid token format.");return}const n=++session;token=input;say("");run(async()=>{try{const p=await request("/api/v1/me","GET",undefined,n);if(n!==session)return;identity=p;$("identity").textContent=p.label+" · "+p.role+" · "+p.org_id;setHidden("identity",false);setHidden("login",true);setHidden("workspace",false);setHidden("createPanel",!isWriter());setHidden("membersPanel",p.role!=="admin");if(isWriter())fixture();await history();await health();await pricing();if(p.role==="admin")await members();say("Connected.")}catch(e){if(n===session)logout(e.message||"Sign-in failed.")}})});
 $("logout").addEventListener("click",()=>logout());
 $("fixture").addEventListener("click",fixture);$("kind").addEventListener("change",fixture);
 $("refresh").addEventListener("click",()=>run(history));
 $("healthReload").addEventListener("click",()=>run(health));
+$("retailReload").addEventListener("click",()=>run(pricing));
 $("previous").addEventListener("click",()=>{offset=Math.max(0,offset-pageSize);run(history)});
 $("next").addEventListener("click",()=>{offset+=pageSize;run(history)});
 $("createForm").addEventListener("submit",e=>{e.preventDefault();run(async()=>{let data;try{data=JSON.parse($("reviewInput").value)}catch{throw new Error("Invalid JSON")}if(data?.kind!==$("kind").value)throw new Error("Input kind must match selected workflow");const r=await request("/api/v1/reviews","POST",data);offset=0;await history();await openReview(r.id);say("Review saved.")})});

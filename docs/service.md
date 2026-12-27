@@ -109,3 +109,23 @@ with an empty JSON object (reviewer/admin only). CI uses deterministic stub tran
 with real parsing, persistence and browser workflows, not live-provider availability.
 Live status can be unavailable from some execution networks; the UI reports that
 rather than substituting synthetic data for real results.
+
+## Azure retail cost comparator
+
+The authenticated workspace compares the Standard_D2s_v5 hourly base compute
+retail price in Central India, East US and West Europe, using the
+[official Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices).
+No subscription credentials or account identifiers are accepted. Each request has
+a fixed query, one 128 KiB response limit, no redirects and a 12-second read timeout.
+Only exact USD hourly consumption meters are accepted; Spot, Low Priority,
+Windows, non-primary and tiered meters are excluded. A pagination link or ambiguous
+current prices fails closed. Monthly figures assume 730 hours and round to cents;
+storage, networking, licensing, taxes, discounts and real usage are excluded.
+The result is a separate estimate, not a bill or a substitute for reviewing inputs.
+
+- GET /api/v1/retail-prices: all authenticated roles can read the saved comparison.
+- POST /api/v1/retail-prices/{preset}/refresh: reviewer/admin only, empty JSON body.
+  Presets: centralindia, eastus, westeurope. Refreshes share the existing
+  persistent public-data cache, with one refresh per region per hour globally.
+  A failed request retains the last successful quote with its retrieval timestamp;
+  no placeholder prices are generated.

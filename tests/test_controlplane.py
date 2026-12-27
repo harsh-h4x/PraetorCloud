@@ -155,6 +155,37 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(result["latest_attempt"]["outcome"],"unavailable")
             self.assertEqual(result["last_success"]["summary"],summary)
             self.assertNotIn("actor",result)
+    def test_retail_price_persistence_permissions_and_failure(self):
+        from unittest.mock import patch
+        from retail_prices import FeedError
+        self.assertEqual(self.client.get("/api/v1/retail-prices").status_code,401)
+        viewer=self.member("viewer"); endpoint="/api/v1/retail-prices/centralindia/refresh"
+        self.assertEqual(self.client.post(endpoint,headers=self.headers(viewer["token"]),json={}).status_code,403)
+        self.assertEqual(self.client.post("/api/v1/retail-prices/unknown/refresh",headers=self.headers(),json={}).status_code,422)
+        self.assertEqual(self.client.post(endpoint,headers=self.headers(),json={"url":"https://example.invalid"}).status_code,422)
+        with self.db.transaction(write=True) as c:
+            self.db.run(c,"DELETE FROM public_health_refresh WHERE provider='retail-centralindia'")
+            self.db.run(c,"DELETE FROM public_health_snapshots WHERE provider='retail-centralindia'")
+        summary={"currency":"USD","retail_hourly_usd":"0.101","assumed_monthly_hours":730,"estimated_monthly_usd":"73.73"}
+        with patch("retail_prices.fetch_summary",return_value=summary) as fetch:
+            result=self.client.post(endpoint,headers=self.headers(),json={})
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()["last_success"]["summary"],summary)
+            self.assertEqual(self.client.post(endpoint,headers=self.headers(self.foreign),json={}).status_code,429)
+            fetch.assert_called_once_with("centralindia")
+        with self.db.transaction(write=True) as c:
+            self.db.run(c,"UPDATE public_health_refresh SET next_refresh_at='1970-01-01T00:00:00Z' WHERE provider='retail-centralindia'")
+        with patch("retail_prices.fetch_summary",side_effect=FeedError("timeout")):
+            result=self.client.post(endpoint,headers=self.headers(),json={}).json()
+            self.assertEqual(result["latest_attempt"]["outcome"],"unavailable")
+            self.assertEqual(result["last_success"]["summary"],summary)
+        with TestClient(create_app(self.db)) as other:
+            results=other.get("/api/v1/retail-prices",headers=self.headers(viewer["token"])).json()
+            self.assertEqual(len(results),3)
+            india=next(r for r in results if r["preset"]=="centralindia")
+            self.assertEqual(india["last_success"]["summary"],summary)
+            self.assertEqual(india["latest_attempt"]["error"],"timeout")
+        self.assertEqual(len(self.client.get("/api/v1/service-health",headers=self.headers()).json()),2)
     def test_duplicate_and_invalid_bodies(self):
         h={**self.headers(),"Content-Type":"application/json"}
         r=self.client.post("/api/v1/reviews",headers=h,content=b'{"kind":"plan","kind":"posture","budget":100}')

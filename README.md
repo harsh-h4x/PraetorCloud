@@ -1,6 +1,6 @@
 # PraetorCloud
 
-A cloud governance and FinOps review service for normalized inventory changes, Terraform plan summaries and supplied cost estimates. The authenticated FastAPI workspace provides organization-scoped review history, separate admin/reviewer/viewer credentials, independent review decisions and evidence exports. SQLite supports local development; PostgreSQL is the hosted deployment path. Public Azure and GitHub service-health summaries provide dependency context, not account-level telemetry.
+A cloud governance and FinOps review service for normalized inventory changes, Terraform plan summaries and supplied cost estimates. The authenticated FastAPI workspace provides organization-scoped review history, separate admin/reviewer/viewer credentials, independent review decisions and evidence exports. SQLite supports local development; PostgreSQL is the hosted deployment path. Public Azure and GitHub service-health summaries provide dependency context, and the Azure retail cost comparator uses current public compute meters for scoped planning estimates.
 
 [Service setup and API](docs/service.md) · [Static browser demo](https://harsh-h4x.github.io/demos/praetor/) · [OpenAPI](docs/openapi.json)
 
@@ -35,6 +35,10 @@ See [service setup, roles, deployment and API examples](docs/service.md) and [Op
 Captured from the [hosted Chromium integration run](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52098824358) using synthetic records and temporary credentials. This is a running service test, not a deployed production instance.
 
 For an alternative personal noncommercial free-tier hosting path, see [Vercel Hobby deployment](docs/vercel.md). Hosted mode requires verified PostgreSQL TLS.
+
+### Azure retail cost comparator
+
+Authenticated users can compare three regions for one fixed Azure VM SKU using the public Azure Retail Prices API. Refreshes are restricted to reviewers/admins, one per region per hour across the service. The comparator shows the hourly retail price and 730-hour estimate, and retains the last successful quote if retrieval fails. It neither accesses billing accounts nor changes existing review assumptions. [Pricing scope and API](docs/service.md#azure-retail-cost-comparator).
 
 ### Public service-health context
 

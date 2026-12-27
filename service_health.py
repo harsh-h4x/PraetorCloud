@@ -57,14 +57,14 @@ def github_summary(raw):
     labels={"none":"Operational","minor":"Minor disruption","major":"Major disruption","critical":"Critical disruption","maintenance":"Maintenance"}
     return {"indicator":indicator,"reported_status":labels[indicator],"provider_updated_at":timestamp}
 
-def fetch_summary(provider):
-    spec=SOURCES.get(provider)
-    if spec is None:raise FeedError("unknown_provider")
-    req=urllib.request.Request(spec["url"],headers={"Accept":"application/rss+xml, application/xml, text/xml" if spec["type"]=="rss" else "application/json","User-Agent":"PraetorCloud/1.0 (public status summary)","Accept-Encoding":"identity"},method="GET")
+def fetch_raw(spec):
+    """Read one fixed, bounded source. Callers provide internal specifications only."""
+    req=urllib.request.Request(spec["url"],headers={"Accept":"application/rss+xml, application/xml, text/xml" if spec["type"]=="rss" else "application/json","User-Agent":"PraetorCloud/1.0 (public data summary)","Accept-Encoding":"identity"},method="GET")
     opener=urllib.request.build_opener(NoRedirect())
+    timeout=spec.get("timeout",TIMEOUT)
     start=time.monotonic()
     try:
-        with opener.open(req,timeout=TIMEOUT) as response:
+        with opener.open(req,timeout=timeout) as response:
             if response.status!=200:raise FeedError("upstream_http_error")
             if response.headers.get("Content-Encoding","identity").lower()!="identity":raise FeedError("unsupported_encoding")
             if response.headers.get("Content-Length") and int(response.headers["Content-Length"])>MAX_BYTES:raise FeedError("too_large")
@@ -73,7 +73,7 @@ def fetch_summary(provider):
             raw=bytearray()
             while True:
                 chunk=response.read(8192)
-                if time.monotonic()-start>TIMEOUT:raise FeedError("timeout")
+                if time.monotonic()-start>timeout:raise FeedError("timeout")
                 if not chunk:break
                 raw.extend(chunk)
                 if len(raw)>MAX_BYTES:raise FeedError("too_large")
@@ -81,4 +81,10 @@ def fetch_summary(provider):
     except urllib.error.HTTPError:raise FeedError("upstream_http_error") from None
     except (TimeoutError,urllib.error.URLError,OSError):raise FeedError("unavailable") from None
     except (ValueError,OverflowError):raise FeedError("invalid_response") from None
-    return azure_summary(bytes(raw)) if spec["type"]=="rss" else github_summary(bytes(raw))
+    return bytes(raw)
+
+def fetch_summary(provider):
+    spec=SOURCES.get(provider)
+    if spec is None:raise FeedError("unknown_provider")
+    raw=fetch_raw(spec)
+    return azure_summary(raw) if spec["type"]=="rss" else github_summary(raw)

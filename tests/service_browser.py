@@ -13,8 +13,9 @@ with tempfile.TemporaryDirectory() as tmp:
         sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
     base=f"http://127.0.0.1:{port}"
     # Test-only deterministic public-feed transport; live provider availability is not asserted by CI.
-    launch_code="""import service_health, uvicorn, sys
+    launch_code="""import service_health, retail_prices, uvicorn, sys
 service_health.fetch_summary=lambda provider: {"reported_feed_items":0,"provider_updated_at":"2026-01-01T00:00:00Z","latest_item_published_at":None} if provider=="azure" else {"indicator":"none","reported_status":"Operational","provider_updated_at":"2026-01-01T00:00:00Z"}
+retail_prices.fetch_summary=lambda preset: {"region":preset,"sku":"Standard_D2s_v5","currency":"USD","unit":"1 Hour","effective_start_at":"2021-11-01T00:00:00Z","retail_hourly_usd":"0.101","assumed_monthly_hours":730,"estimated_monthly_usd":"73.73"}
 uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log=False)
 """
     proc=subprocess.Popen([sys.executable,"-c",launch_code,str(port)],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -53,6 +54,9 @@ uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log
             page.get_by_role("button",name="Refresh Azure public RSS").click()
             expect(page.get_by_text("Reported RSS items")).to_be_visible()
             expect(page.get_by_text("Public feed refreshed.")).to_be_visible()
+            page.get_by_role("button",name="Refresh Azure Standard_D2s_v5 · Central India").click()
+            expect(page.get_by_text("Retail quote refreshed.")).to_be_visible()
+            expect(page.locator("#retailCards").get_by_text("73.73",exact=True)).to_be_visible()
             reviewer=issue("reviewer-one","reviewer")
             viewer=issue("viewer-one","viewer")
             page.get_by_role("button",name="Create review").click()
@@ -77,6 +81,8 @@ uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log
             expect(page.locator("#createPanel")).to_be_hidden()
             expect(page.locator("#membersPanel")).to_be_hidden()
             expect(page.get_by_role("button",name="Refresh Azure public RSS")).to_have_count(0)
+            expect(page.get_by_role("button",name="Refresh Azure Standard_D2s_v5 · Central India")).to_have_count(0)
+            expect(page.locator("#retailCards").get_by_text("73.73",exact=True)).to_be_visible()
             expect(page.get_by_text("Reported RSS items")).to_be_visible()
             page.get_by_role("button",name="Open",exact=True).click()
             expect(page.locator("#decisionForm")).to_be_hidden()

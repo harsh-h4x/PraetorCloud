@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 import praetor
 import posture
 import service_health
+import retail_prices
 
 SCHEMA_VERSION = 2
 LIMIT = praetor.MAX_BYTES
@@ -268,8 +269,7 @@ def create_app(db: DB | None=None) -> FastAPI:
             if v!=SCHEMA_VERSION: raise RuntimeError()
         except Exception: return JSONResponse({"status":"unavailable"},503)
         return {"status":"ok","schema_version":v}
-    def health_state(d,c,provider):
-        spec=service_health.SOURCES[provider]
+    def public_state(d,c,provider,spec):
         def read_row(only_success=False):
             q="SELECT observed_at,outcome,summary_json,error FROM public_health_snapshots WHERE provider=?"
             if only_success:q+=" AND outcome='ok'"
@@ -285,15 +285,13 @@ def create_app(db: DB | None=None) -> FastAPI:
 
     @app.get("/api/v1/service-health")
     def public_health(p=Depends(principal),d:DB=Depends(database)):
-        with d.transaction() as c:return [health_state(d,c,k) for k in service_health.SOURCES]
+        with d.transaction() as c:return [public_state(d,c,k,spec) for k,spec in service_health.SOURCES.items()]
 
-    @app.post("/api/v1/service-health/{provider}/refresh")
-    def refresh_health(provider:Literal["azure","github"],data:HealthRefresh,p=Depends(principal),d:DB=Depends(database)):
-        require(p,"admin","reviewer")
+    def refresh_public(d,provider,spec,fetch,seconds):
         # Shared public-data cache: persistent per-source throttles prevent abuse
         # across organizations. No actor, tenant, credential or raw feed data is stored.
         current=utc()
-        next_at=(datetime.now(timezone.utc)+timedelta(seconds=service_health.REFRESH_SECONDS)).isoformat().replace("+00:00","Z")
+        next_at=(datetime.now(timezone.utc)+timedelta(seconds=seconds)).isoformat().replace("+00:00","Z")
         with d.transaction(write=True) as c:
             d.run(c,"INSERT INTO public_health_refresh VALUES (?,?) ON CONFLICT(provider) DO NOTHING",(provider,"1970-01-01T00:00:00Z"))
             locked=d.run(c,"UPDATE public_health_refresh SET next_refresh_at=? WHERE provider=? AND next_refresh_at<=?",(next_at,provider,current))
@@ -301,7 +299,7 @@ def create_app(db: DB | None=None) -> FastAPI:
         observed=utc()
         summary=None
         error=None
-        try:summary=service_health.fetch_summary(provider)
+        try:summary=fetch()
         except service_health.FeedError as exc:error=str(exc)
         observed=utc()
         with d.transaction(write=True) as c:
@@ -310,9 +308,25 @@ def create_app(db: DB | None=None) -> FastAPI:
             d.run(c,"""DELETE FROM public_health_snapshots WHERE provider=? AND id NOT IN
             (SELECT id FROM public_health_snapshots WHERE provider=? ORDER BY observed_at DESC,id DESC LIMIT 50)
             AND id NOT IN (SELECT id FROM public_health_snapshots WHERE provider=? AND outcome='ok' ORDER BY observed_at DESC,id DESC LIMIT 1)""",(provider,provider,provider))
-            result=health_state(d,c,provider)
-        event("public_health_refreshed",provider=provider,outcome="unavailable" if error else "ok")
+            result=public_state(d,c,provider,spec)
+        event("public_data_refreshed",provider=provider,outcome="unavailable" if error else "ok")
         return result
+
+    @app.post("/api/v1/service-health/{provider}/refresh")
+    def refresh_health(provider:Literal["azure","github"],data:HealthRefresh,p=Depends(principal),d:DB=Depends(database)):
+        require(p,"admin","reviewer")
+        return refresh_public(d,provider,service_health.SOURCES[provider],lambda:service_health.fetch_summary(provider),service_health.REFRESH_SECONDS)
+
+    @app.get("/api/v1/retail-prices")
+    def retail_price_state(p=Depends(principal),d:DB=Depends(database)):
+        with d.transaction() as c:
+            return [dict(public_state(d,c,"retail-"+k,spec),preset=k) for k,spec in retail_prices.SOURCES.items()]
+
+    @app.post("/api/v1/retail-prices/{preset}/refresh")
+    def refresh_price(preset:Literal["centralindia","eastus","westeurope"],data:HealthRefresh,p=Depends(principal),d:DB=Depends(database)):
+        require(p,"admin","reviewer")
+        result=refresh_public(d,"retail-"+preset,retail_prices.SOURCES[preset],lambda:retail_prices.fetch_summary(preset),retail_prices.REFRESH_SECONDS)
+        return dict(result,preset=preset)
 
     @app.get("/api/v1/me")
     def me(p=Depends(principal)): return p
