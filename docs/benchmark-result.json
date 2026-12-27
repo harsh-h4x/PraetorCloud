@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "started_at_utc": "2026-12-27T12:53:09.019849+00:00",
+  "finished_at_utc": "2026-12-27T12:53:09.842461+00:00",
+  "environment": {
+    "python": "3.12.16",
+    "os": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "reported_logical_cpu_count": 9,
+    "fastapi": "0.141.1",
+    "uvicorn": "0.52.1",
+    "sqlite": "3.55.0"
+  },
+  "configuration": {
+    "transport": "HTTP/1.1 loopback keep-alive",
+    "server": "Uvicorn main:app, one worker",
+    "db": "temporary SQLite file",
+    "concurrency": 1,
+    "warmup_per_operation": 5,
+    "samples_per_operation": 50,
+    "total_measured_requests": 250,
+    "measured_errors": 0,
+    "stored_review_count": 55,
+    "database_file_bytes": 143360,
+    "synthetic_plan_changes": 2,
+    "list_page_size": 20,
+    "outbound_provider_requests": 0
+  },
+  "latency": {
+    "create_plan_review": {
+      "samples": 50,
+      "mean_ms": 2.023,
+      "median_ms": 1.732,
+      "p95_ms": 1.978,
+      "min_ms": 1.465,
+      "max_ms": 15.999
+    },
+    "list_20_reviews": {
+      "samples": 50,
+      "mean_ms": 1.473,
+      "median_ms": 1.438,
+      "p95_ms": 1.827,
+      "min_ms": 1.238,
+      "max_ms": 1.96
+    },
+    "get_review": {
+      "samples": 50,
+      "mean_ms": 1.163,
+      "median_ms": 1.146,
+      "p95_ms": 1.356,
+      "min_ms": 0.991,
+      "max_ms": 1.646
+    },
+    "export_review": {
+      "samples": 50,
+      "mean_ms": 1.416,
+      "median_ms": 1.274,
+      "p95_ms": 2.317,
+      "min_ms": 1.015,
+      "max_ms": 3.758
+    },
+    "service_health_cached_view": {
+      "samples": 50,
+      "mean_ms": 1.187,
+      "median_ms": 1.16,
+      "p95_ms": 1.415,
+      "min_ms": 0.99,
+      "max_ms": 1.483
+    }
+  },
+  "scope": "Sequential local latency, not production throughput, hosted network latency, cold start, or multi-user capacity."
+}
