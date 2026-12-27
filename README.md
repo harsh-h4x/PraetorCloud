@@ -120,3 +120,9 @@ uvicorn controlplane:app --host 127.0.0.1 --port 8080 --no-access-log
 Open http://127.0.0.1:8080/ after starting the service to sign in with the generated token, issue reviewer credentials, submit normalized inputs, record an independent decision, and download evidence. Browser tokens are retained only in tab memory.
 
 See [service setup, roles, deployment and API examples](docs/service.md) and [OpenAPI](docs/openapi.json). The service requires explicit database configuration and provides no default credentials. SQLite is for local development; hosted mode requires PostgreSQL. A free-tier Render deployment blueprint is provided, but no hosted backend URL is asserted until independently verified.
+
+### Authenticated workspace screenshot
+
+![Actual same-origin service viewer showing a saved review and independent approval](docs/authenticated-review.png)
+
+Captured from the [hosted Chromium integration run](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52098824358) using synthetic records and temporary credentials. This is a running service test, not a deployed production instance.
