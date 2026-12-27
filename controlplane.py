@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -183,7 +183,7 @@ def create_app(db: DB | None=None) -> FastAPI:
         response.headers["Cache-Control"]="no-store"
         response.headers["X-Content-Type-Options"]="nosniff"
         response.headers["Referrer-Policy"]="no-referrer"
-        response.headers["Content-Security-Policy"]="default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
         return response
 
     @app.exception_handler(Exception)
@@ -211,9 +211,16 @@ def create_app(db: DB | None=None) -> FastAPI:
         approval=d.run(c,"SELECT reviewer_id,decision,note,created_at FROM decisions WHERE org_id=? AND review_id=?",(org,rid)).fetchone()
         return {**{k:v for k,v in dict(row).items() if k!="report_json"},"report":json.loads(row["report_json"]),"decision":dict(approval) if approval else None}
 
+    web=Path(__file__).resolve().parent/"web"
     @app.get("/",response_class=HTMLResponse,include_in_schema=False)
     def index():
-        return """<!doctype html><html lang="en"><meta charset="utf-8"><title>PraetorCloud Review API</title><h1>PraetorCloud</h1><p>Authenticated governance review service. No infrastructure execution.</p><ul><li><a href="/health">Service health</a></li><li><a href="/openapi.json">Versioned API specification</a></li><li><a href="https://harsh-h4x.github.io/demos/praetor/">Public synthetic browser demonstration</a></li></ul></html>"""
+        return FileResponse(web/"index.html",media_type="text/html")
+    @app.get("/workspace.css",include_in_schema=False)
+    def styles():
+        return FileResponse(web/"workspace.css",media_type="text/css")
+    @app.get("/workspace.js",include_in_schema=False)
+    def scripts():
+        return FileResponse(web/"workspace.js",media_type="application/javascript")
 
     @app.get("/health")
     def health(d:DB=Depends(database)):

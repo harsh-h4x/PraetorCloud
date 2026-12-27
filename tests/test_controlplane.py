@@ -41,6 +41,17 @@ class ServiceTests(unittest.TestCase):
         spec=self.client.get("/openapi.json").json()
         self.assertIn("/api/v1/reviews",spec["paths"])
         self.assertIn("HTTPBearer",spec["components"]["securitySchemes"])
+    def test_public_ui_and_asset_headers(self):
+        page=self.client.get("/")
+        self.assertEqual(page.status_code,200)
+        self.assertIn("Connect to your workspace",page.text)
+        self.assertNotIn(self.org,page.text)
+        self.assertEqual(page.headers["Cache-Control"],"no-store")
+        self.assertIn("script-src 'self'",page.headers["Content-Security-Policy"])
+        self.assertNotIn("unsafe-inline",page.headers["Content-Security-Policy"])
+        self.assertEqual(self.client.get("/workspace.js").status_code,200)
+        self.assertEqual(self.client.get("/workspace.css").status_code,200)
+        self.assertEqual(self.client.get("/api/v1/reviews").status_code,401)
     def test_independent_approval_and_export(self):
         reviewer=self.member("reviewer"); viewer=self.member("viewer"); r=self.review()
         path="/api/v1/reviews/"+r["id"]

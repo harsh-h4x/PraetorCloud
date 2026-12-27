@@ -80,5 +80,4 @@ limited capacity. The service's public root and health report no tenant data. Th
 not a production hosting recommendation. Confirm provider costs and limitations before
 creating resources. No account or host has been automatically provisioned.
 
-A review service requires authentication for all record operations; there is no way
-to connect the public client-side demo to private records.
+The service root now serves the same-origin authenticated workspace, including saved review history, independent decisions, evidence export, and administrator member management. The login view contains no private data. Credentials are kept in the current tab memory, not persistent storage, cookies, or URL parameters; reload/sign-out clears the session. The public static demo remains separate and cannot access private records. Browser tests exercise real HTTP requests and tenant separation using generated throwaway credentials.

@@ -27,15 +27,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright==1.58.0 Pillow==12.1.0
+      - run: python -m pip install -r requirements-test.txt playwright==1.58.0 Pillow==12.1.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_smoke.py
+      - run: python tests/service_browser.py
+        env:
+          PRAETOR_SCREENSHOT: docs/authenticated-review.png
       - uses: actions/upload-artifact@v4
         with:
           name: praetor-browser-demo
           path: |
             docs/governance-demo.png
             docs/workflow-demo.gif
+            docs/authenticated-review.png
 
   postgres:
     runs-on: ubuntu-24.04
