@@ -1,0 +1,177 @@
+{
+  "schema_version": "1",
+  "previous_sha256": "9263d62173d1914e863aa4164f5ff383785519cf2ee1d2f977b3ceb03f988e23",
+  "current_sha256": "6b50afe7103c349c820501d9f81e4a2bbebc2eac2af47542fd400d7c5fdb4b06",
+  "observed_at": "2026-12-02T00:00:00Z",
+  "count": 4,
+  "drift": {
+    "added": 2,
+    "removed": 1,
+    "changed": 2
+  },
+  "policy_review_count": 3,
+  "cost_estimate": {
+    "provider_usd": {
+      "aws": "50",
+      "azure": "20",
+      "gcp": "70"
+    },
+    "known_total_usd": "140",
+    "budget_usd": "100",
+    "missing_estimates": 1,
+    "known_over_budget": true
+  },
+  "findings": [
+    {
+      "evidence_ref": "asset-050daded9ed7d1e46c49316a",
+      "provider": "aws",
+      "kind": "compute",
+      "control": "logging_documented",
+      "status": "not_documented",
+      "recommendation": "Have the owner confirm required operational logs and retention.",
+      "severity": "medium"
+    },
+    {
+      "evidence_ref": "asset-e754435b5f5fb8c354f3b198",
+      "provider": "azure",
+      "kind": "storage",
+      "control": "owner_assigned",
+      "status": "unknown",
+      "recommendation": "Assign a documented service owner.",
+      "severity": "info"
+    },
+    {
+      "evidence_ref": "asset-15ba35c31af0a73a80a2ae39",
+      "provider": "gcp",
+      "kind": "database",
+      "control": "backup_configured",
+      "status": "not_documented",
+      "recommendation": "Review retention and recovery requirements with the owner.",
+      "severity": "medium"
+    }
+  ],
+  "events": [
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "configuration_drift",
+      "severity": "info",
+      "summary": "Normalized governance inventory changed.",
+      "evidence_refs": [
+        "asset-050daded9ed7d1e46c49316a"
+      ],
+      "event_id": "fb030486c58a2cd58b83413ce6a5c0d9b06b1d6276b56c113d8da1508fbdb18d"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "governance_review",
+      "severity": "medium",
+      "summary": "Governance documentation requires review: logging_documented (not_documented).",
+      "evidence_refs": [
+        "asset-050daded9ed7d1e46c49316a"
+      ],
+      "event_id": "bb1cf9f5de1846f4ef5e492656f4bbd5cbabad5559d79835d9ae5661cabbe258"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "configuration_drift",
+      "severity": "info",
+      "summary": "Normalized governance inventory changed.",
+      "evidence_refs": [
+        "asset-e754435b5f5fb8c354f3b198"
+      ],
+      "event_id": "aad2031cd6a2fe3fd6daea9aad708ee5dd3a25566890b2a22f08c510e8610ac7"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "governance_review",
+      "severity": "info",
+      "summary": "Governance documentation requires review: owner_assigned (unknown).",
+      "evidence_refs": [
+        "asset-e754435b5f5fb8c354f3b198"
+      ],
+      "event_id": "42f457211940fca71f18bc9f7ba99b72d4b19bb2047eb50c11856f58eedd3fd5"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "inventory_added",
+      "severity": "info",
+      "summary": "New inventory record.",
+      "evidence_refs": [
+        "asset-15ba35c31af0a73a80a2ae39"
+      ],
+      "event_id": "20350a57af6d1397de8d4e8ec02ba5337f8865a94e302d7103ae549918bcd5ef"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "governance_review",
+      "severity": "medium",
+      "summary": "Governance documentation requires review: backup_configured (not_documented).",
+      "evidence_refs": [
+        "asset-15ba35c31af0a73a80a2ae39"
+      ],
+      "event_id": "411b7e08f7dd315c6dda65ec0e6e1510912b7d5b5b26c1cb2a66bebcdc2ab9a4"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "inventory_added",
+      "severity": "info",
+      "summary": "New inventory record.",
+      "evidence_refs": [
+        "asset-29ad1a2ce9021cf581e9d987"
+      ],
+      "event_id": "bf138563447b5978ea9a63919ca048d39ff917695a13ea41eb6b087695952e7f"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "inventory_removed",
+      "severity": "info",
+      "summary": "Inventory record no longer supplied; verify with owner.",
+      "evidence_refs": [
+        "asset-0e5ad21807a805947e24ac74"
+      ],
+      "event_id": "59da93c59398b1540af8139a55a204b91b88f75ec08b676095432f0047138d6c"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "budget_review",
+      "severity": "medium",
+      "summary": "Known supplied monthly estimates exceed budget.",
+      "evidence_refs": [
+        "inventory-6b50afe7103c349c820501d9"
+      ],
+      "event_id": "5c2de00ee5413cae3af7be1679be67046f8ed56f813ed470290d7c94999c1c3c"
+    },
+    {
+      "schema_version": "1",
+      "source": "praetor-cloud",
+      "observed_at": "2026-12-02T00:00:00Z",
+      "event_type": "estimate_incomplete",
+      "severity": "info",
+      "summary": "One or more estimates are missing.",
+      "evidence_refs": [
+        "inventory-6b50afe7103c349c820501d9"
+      ],
+      "event_id": "ddb18bdf88a9cdaf05f84d8a1b116df47c5b27df013e6fa964320e5aa39126ed"
+    }
+  ],
+  "review_required": true,
+  "report_sha256": "25fd496016ae23496ed42eeee2813f1c41b1140d940cefc8666fa2695503e3e2"
+}

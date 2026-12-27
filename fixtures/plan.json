@@ -1,0 +1,10 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {"type":"aws_instance","change":{"actions":["create"]}},
+    {"type":"aws_db_instance","change":{"actions":["create"]}},
+    {"type":"aws_instance","change":{"actions":["delete"]}},
+    {"type":"aws_s3_bucket","change":{"actions":["no-op"]}},
+    {"type":"aws_lb","change":{"actions":["update"]}}
+  ]
+}
