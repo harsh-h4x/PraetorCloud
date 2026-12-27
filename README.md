@@ -1,6 +1,6 @@
 # PraetorCloud
 
-**Offline deployment-readiness and FinOps change review.** A recruiter-oriented cloud engineering lab that answers: what is about to change, what might be charged, what needs human review, and what evidence identifies that decision?
+**Offline deployment-readiness and FinOps change review.** A cloud engineering review console that answers: what is about to change, what might be charged, what needs human review, and what evidence identifies that decision?
 
 > No cloud credentials or costs are required. This is a working local prototype, not a production authorization system or a live cloud integration.
 
@@ -42,7 +42,7 @@ Sanitized Terraform plan + static rate table + change budget
 * HTTP binds localhost only, no persistence, no production login, no scripts or outbound requests; review is manual. Do not expose on the Internet.
 * GitHub Actions checks the Python suite. Dockerfile provides a local reproducible runtime, but the app listens on loopback only; use the native Python run command for the dashboard.
 
-## Recruiter walkthrough
+## Working walkthrough
 1. Show the synthetic plan and rate assumptions; explain limitations of static cost estimation.
 2. Generate a review with a $100 gross-change budget. Explain why a net estimate alone would miss the gross spending gate.
 3. Show unestimated update and deletion flags. Record a defer/acknowledgement; point to report and receipt digests.
@@ -86,3 +86,8 @@ tenant-scoped authenticated data access and authorization, signed approval
 records, durable audited storage, and independent human-controlled deployment.
 Budget estimates reflect only normalized supplied assumptions and cannot be
 reconciled automatically to real bills.
+
+## v0.3: browser console
+Open `docs/index.html` from a local static server or the published demo URL once available. This standalone browser console runs the inventory and deployment calculations on supplied sanitized JSON and supports report download. It uses whole cent USD assumptions only, no external requests or telemetry, and includes official public AWS/Azure/GCP service-health links. It does not fetch or display live provider status; the providers report it with their own timestamps. The browser parser follows native JSON semantics (duplicate keys use the last value); use the Python CLI for strict duplicate-key validation and hashed event evidence. The browser console is not a replacement for the Python event contract.
+
+Browser calculation logic can be tested with Node.js: `node tests/browser_logic.js`. Optional local visual smoke test `python tests/browser_smoke.py` requires Playwright, Pillow and a Chromium executable set through CHROMIUM. It captures the bundled synthetic fixtures only; no cloud account is contacted. Visual assets are not bundled unless successfully captured.

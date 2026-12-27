@@ -1,0 +1,22 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('docs/index.html','utf8').split('<script>')[1].split('</script>')[0].split("by('invform').onsubmit")[0];
+const context={};
+vm.createContext(context);
+vm.runInContext(source+`
+const ir=invReview(FIXTURES['inventory-before'],FIXTURES['inventory-after'],10000);
+const pr=planReview(FIXTURES.plan,FIXTURES.rates,10000);
+globalThis.result=JSON.stringify({ir,pr});
+globalThis.rejected=(()=>{try{invReview({}, {}, 0);return false}catch(e){return true}})();
+`,context);
+const {ir,pr}=JSON.parse(context.result);
+assert.equal(ir.known_total_cents,14000);
+assert.equal(ir.missing_estimates,1);
+assert.deepEqual(ir.drift,{added:2,removed:1,changed:2});
+assert.equal(ir.findings.length,3);
+assert.equal(ir.review_required,true);
+assert.equal(pr.known_new_cents,12000);
+assert.equal(pr.known_removed_cents,3500);
+assert.equal(pr.known_net_cents,8500);
+assert.equal(pr.review_required,true);
+assert.equal(context.rejected,true);
+console.log('Browser console pure calculation logic: PASS (10 assertions; no DOM)');
