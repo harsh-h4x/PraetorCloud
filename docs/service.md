@@ -73,7 +73,7 @@ initialization; restarting or setting a new value does not reauthorize a revoked
 Additional organizations use the trusted operator CLI, not a public enrollment endpoint.
 
 The Render blueprint uses a free Docker web service with external PostgreSQL, e.g. an
-owner-configured Neon project. Use TLS in the DB URI, set the three secret values during
+owner-configured Neon project. Use verified TLS in the DB URI (sslmode=verify-full&sslrootcert=system), set the three secret values during
 deployment, allow only intended testers, confirm /health and /api/v1/me with their
 credentials, then test a synthetic review and export. Free hosting can sleep and has
 limited capacity. The service's public root and health report no tenant data. This is
@@ -81,3 +81,5 @@ not a production hosting recommendation. Confirm provider costs and limitations 
 creating resources. No account or host has been automatically provisioned.
 
 The service root now serves the same-origin authenticated workspace, including saved review history, independent decisions, evidence export, and administrator member management. The login view contains no private data. Credentials are kept in the current tab memory, not persistent storage, cookies, or URL parameters; reload/sign-out clears the session. The public static demo remains separate and cannot access private records. Browser tests exercise real HTTP requests and tenant separation using generated throwaway credentials.
+
+For personal noncommercial free-tier alternate hosting, see [Vercel Hobby setup](vercel.md).

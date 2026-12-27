@@ -126,3 +126,5 @@ See [service setup, roles, deployment and API examples](docs/service.md) and [Op
 ![Actual same-origin service viewer showing a saved review and independent approval](docs/authenticated-review.png)
 
 Captured from the [hosted Chromium integration run](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52098824358) using synthetic records and temporary credentials. This is a running service test, not a deployed production instance.
+
+For an alternative personal noncommercial free-tier hosting path, see [Vercel Hobby deployment](docs/vercel.md). Hosted mode requires verified PostgreSQL TLS.

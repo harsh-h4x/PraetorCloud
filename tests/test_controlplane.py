@@ -9,6 +9,20 @@ from controlplane import DB, create_app, digest_token
 
 FIXTURE=Path(__file__).resolve().parents[1]/"fixtures"
 
+class HostedConfigurationTests(unittest.TestCase):
+    def test_entrypoint_and_hosted_tls_fail_closed(self):
+        from unittest.mock import patch
+        from main import app as entry
+        from controlplane import app, configured_db
+        self.assertIs(entry,app)
+        for url in (None,"sqlite:///temporary.db","postgresql://example.invalid/db","postgresql://example.invalid/db?sslmode=require","postgresql://example.invalid/db?sslmode=verify-full&sslrootcert=system&sslmode=disable"):
+            env={"VERCEL":"1"}
+            if url is not None: env["DATABASE_URL"]=url
+            with patch.dict(os.environ,env,clear=True):
+                with self.assertRaises(RuntimeError): configured_db()
+        with patch.dict(os.environ,{"PRAETOR_HOSTED":"1","DATABASE_URL":"postgresql://example.invalid/db?sslmode=verify-full&sslrootcert=system"},clear=True):
+            self.assertTrue(configured_db().postgres)
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -33,6 +47,13 @@ class ServiceTests(unittest.TestCase):
         plan={"resource_changes":[{"type":"aws_instance","change":{"actions":["create"]}}]}
         r=self.client.post("/api/v1/reviews",headers=self.headers(token),json={"kind":"plan","plan":plan,"rates":{"aws_instance":"120"},"budget":"100"})
         self.assertEqual(r.status_code,201);return r.json()
+    def test_parallel_migration_and_bootstrap_no_regrant(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            list(workers.map(lambda _:self.db.migrate(),range(2)))
+        other=secrets.token_urlsafe(32)
+        self.assertFalse(self.db.bootstrap("never-created",other))
+        self.assertEqual(self.client.get("/api/v1/me",headers=self.headers(other)).status_code,401)
     def test_health_auth_and_spec(self):
         self.assertEqual(self.client.get("/health").json()["schema_version"],1)
         self.assertEqual(self.client.get("/api/v1/me").status_code,401)

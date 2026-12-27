@@ -13,6 +13,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit, parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -101,6 +102,7 @@ class DB:
     def migrate(self):
         with self.transaction(write=True) as c:
             if self.postgres:
+                self.run(c,"SET LOCAL lock_timeout = '10s'")
                 self.run(c,"SELECT pg_advisory_xact_lock(7218041)")
             for sql in SCHEMA: self.run(c,sql)
             self.run(c,"INSERT INTO schema_migrations(version) VALUES (?) ON CONFLICT(version) DO NOTHING",(SCHEMA_VERSION,))
@@ -111,7 +113,9 @@ class DB:
         if not IDENTIFIER.fullmatch(org) or not TOKEN.fullmatch(token):
             raise ValueError("Bootstrap requires opaque organization ID and random bearer token")
         with self.transaction(write=True) as c:
-            if self.postgres: self.run(c,"SELECT pg_advisory_xact_lock(7218042)")
+            if self.postgres:
+                self.run(c,"SET LOCAL lock_timeout = '10s'")
+                self.run(c,"SELECT pg_advisory_xact_lock(7218042)")
             if self.run(c,"SELECT 1 FROM organizations LIMIT 1").fetchone():
                 return False
             self.run(c,"INSERT INTO organizations VALUES (?,?)",(org,utc()))
@@ -123,8 +127,15 @@ class DB:
 def configured_db():
     url=os.environ.get("DATABASE_URL")
     if not url: raise RuntimeError("DATABASE_URL is required; choose explicit durable storage")
-    if os.environ.get("PRAETOR_HOSTED")=="1" and not url.startswith(("postgresql://","postgres://")):
-        raise RuntimeError("Hosted deployment requires a PostgreSQL database")
+    if os.environ.get("PRAETOR_HOSTED")=="1" or os.environ.get("VERCEL")=="1":
+        try:
+            uri=urlsplit(url)
+            opts=parse_qs(uri.query,keep_blank_values=True)
+            if (uri.scheme not in ("postgresql","postgres") or not uri.hostname or
+                opts.get("sslmode")!=["verify-full"] or opts.get("sslrootcert")!=["system"]):
+                raise ValueError()
+        except ValueError:
+            raise RuntimeError("Hosted deployment requires PostgreSQL with verified TLS and system root certificates") from None
     return DB(url)
 
 class Model(BaseModel):
@@ -147,11 +158,19 @@ def create_app(db: DB | None=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         app.state.db=db or configured_db()
-        await run_in_threadpool(app.state.db.migrate)
+        try:
+            await run_in_threadpool(app.state.db.migrate)
+        except Exception:
+            event("initialization_failed",stage="database_migration")
+            raise RuntimeError("Database initialization failed; verify deployment configuration") from None
         org=os.getenv("PRAETOR_BOOTSTRAP_ORG")
         token=os.getenv("PRAETOR_BOOTSTRAP_TOKEN")
         if bool(org)!=bool(token): raise RuntimeError("Set both bootstrap values or neither")
-        if org and token: await run_in_threadpool(app.state.db.bootstrap,org,token)
+        if org and token:
+            try: await run_in_threadpool(app.state.db.bootstrap,org,token)
+            except Exception:
+                event("initialization_failed",stage="bootstrap")
+                raise RuntimeError("Database bootstrap failed; verify deployment configuration") from None
         event("service_started",schema_version=SCHEMA_VERSION)
         yield
 
