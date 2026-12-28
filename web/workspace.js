@@ -43,9 +43,17 @@ const controls={owner_assigned:true,backup_configured:true,encryption_documented
 const res=(local_id,provider,kind,cost,overrides={})=>({local_id,provider,kind,estimated_monthly_usd:cost,controls:{...controls,...overrides}});
 const postureFixture={kind:"posture",budget:"100",before:{schema_version:"1",observed_at:"2026-01-01T00:00:00Z",resources:[res("sample-aws","aws","compute","60")]},after:{schema_version:"1",observed_at:"2026-01-02T00:00:00Z",resources:[res("sample-aws","aws","compute","60"),res("sample-azure","azure","database","80",{backup_configured:false}),res("sample-gcp","gcp","storage",null,{logging_documented:null})]}};
 function fixture(){$("reviewInput").value=JSON.stringify($("kind").value==="plan"?planFixture:postureFixture,null,2)}
+function compareRetail(rows){
+ const items=rows.filter(r=>r.latest_attempt?.outcome==="ok"&&r.last_success?.observed_at===r.latest_attempt?.observed_at).map(r=>({name:r.name,amount:r.last_success?.summary?.estimated_monthly_usd})).filter(r=>typeof r.amount==="string"&&/^\d+(?:\.\d{1,2})?$/.test(r.amount)).map(r=>({name:r.name,cents:Math.round(Number(r.amount)*100)})).filter(r=>Number.isSafeInteger(r.cents));
+ if(rows.length<2||items.length!==rows.length)return "Refresh every regional quote successfully to compare cached estimates.";
+ items.sort((a,b)=>a.cents-b.cents);
+ const lowest=items.filter(r=>r.cents===items[0].cents).map(r=>r.name).join(", ");
+ return "Lowest cached estimate: "+lowest+" at "+usd(items[0].cents/100)+" per 730-hour month. Range: "+usd((items[items.length-1].cents-items[0].cents)/100)+". Quotes may have different retrieval times; estimates are not actual billing.";
+}
 async function publicCards(endpoint,container,retail){
  const n=session,rows=await request(endpoint,"GET",undefined,n);if(n!==session)return;
  $(container).replaceChildren();
+ if(retail){const a=document.createElement("article"),h=document.createElement("h3"),p=document.createElement("p");h.textContent="Regional cost comparison";p.textContent=compareRetail(rows);a.append(h,p);$(container).append(a)}
  for(const r of rows){
   const a=document.createElement("article"),h=document.createElement("h3"),scope=document.createElement("p"),dl=document.createElement("dl"),link=document.createElement("a");
   h.textContent=r.name;scope.textContent=r.scope;link.href=r.source;link.target="_blank";link.rel="noreferrer";link.textContent="Official public source";
