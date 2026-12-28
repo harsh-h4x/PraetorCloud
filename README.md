@@ -8,6 +8,14 @@ A cloud governance and FinOps review service for normalized inventory changes, T
 
 No public backend is deployed or verified. The service does not enumerate real cloud accounts, execute changes, check live billing or authorize deployment. Use normalized, authorized inputs; synthetic fixtures are provided.
 
+## Release verification and deployment acceptance
+
+**Verified source baseline (27 December 2026):** [161e4f13](https://github.com/harsh-h4x/PraetorCloud/commit/161e4f13536c7d1447beeef169a333d125ea6b76) · [CI run 52125246701](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52125246701). 6/6 jobs passed: four Python OS/version jobs, Chromium browser and PostgreSQL integration.
+
+**Hosted acceptance gate:** Configure the owner-approved Vercel deployment following [the deployment guide](docs/vercel.md). The owner must privately supply the dedicated database connection and bootstrap values. Verify HTTPS `/health`, unauthenticated `/api/v1/me` returning 401, authenticated synthetic review creation and independent reviewer decision, reload/re-authentication persistence, and bootstrap-variable removal. Do not label the deployment complete until these hosted checks pass.
+
+Source verification, static demonstration and a deployed authenticated backend are different milestones. The successful CI used ephemeral test infrastructure, not a production tenant.
+
 ## Authenticated review service (v1 API)
 
 Decisions require a separate principal. The workspace accepts normalized inputs only. The public browser console is a separate, synthetic client-side demonstration.
