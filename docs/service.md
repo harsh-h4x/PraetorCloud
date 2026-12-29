@@ -129,3 +129,10 @@ The result is a separate estimate, not a bill or a substitute for reviewing inpu
   persistent public-data cache, with one refresh per region per hour globally.
   A failed request retains the last successful quote with its retrieval timestamp;
   no placeholder prices are generated.
+
+The workspace also provides **Download retail quote snapshot** once at least one
+region has a successful retrieval. The JSON contains the cached public quote data,
+source and retrieval timestamps, latest attempt outcome and comparison as displayed.
+Partial or older successful estimates remain clearly distinguishable from a complete
+comparison. No workspace credentials or private review records are included. The export
+is a planning snapshot, not verified billing data or a signed report.

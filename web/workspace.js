@@ -53,7 +53,16 @@ function compareRetail(rows){
 async function publicCards(endpoint,container,retail){
  const n=session,rows=await request(endpoint,"GET",undefined,n);if(n!==session)return;
  $(container).replaceChildren();
- if(retail){const a=document.createElement("article"),h=document.createElement("h3"),p=document.createElement("p");h.textContent="Regional cost comparison";p.textContent=compareRetail(rows);a.append(h,p);$(container).append(a)}
+ if(retail){
+  const a=document.createElement("article"),h=document.createElement("h3"),p=document.createElement("p");
+  h.textContent="Regional cost comparison";p.textContent=compareRetail(rows);a.append(h,p);
+  const download=button("Download retail quote snapshot",()=>{
+   const snapshot={schema_version:1,kind:"azure_public_retail_quote_snapshot",exported_at:new Date().toISOString(),assumed_monthly_hours:730,comparison:compareRetail(rows),quotes:rows.map(r=>({preset:r.preset,name:r.name,source:r.source,scope:r.scope,latest_attempt:r.latest_attempt,last_success:r.last_success,next_refresh_at:r.next_refresh_at}))};
+   const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:"application/json"}));
+   const link=document.createElement("a");link.href=url;link.download="praetor-azure-retail-quotes.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say("Retail quote snapshot downloaded.");
+  });
+  download.disabled=!rows.some(r=>r.last_success);a.append(download);$(container).append(a)
+ }
  for(const r of rows){
   const a=document.createElement("article"),h=document.createElement("h3"),scope=document.createElement("p"),dl=document.createElement("dl"),link=document.createElement("a");
   h.textContent=r.name;scope.textContent=r.scope;link.href=r.source;link.target="_blank";link.rel="noreferrer";link.textContent="Official public source";

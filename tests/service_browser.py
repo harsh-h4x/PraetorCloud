@@ -51,6 +51,7 @@ uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log
                 expect(page.locator("#newCredential")).to_be_hidden()
                 return value
             login(token,"admin")
+            expect(page.get_by_role("button",name="Download retail quote snapshot")).to_be_disabled()
             page.get_by_role("button",name="Refresh Azure public RSS").click()
             expect(page.get_by_text("Reported RSS items")).to_be_visible()
             expect(page.get_by_text("Public feed refreshed.")).to_be_visible()
@@ -63,6 +64,17 @@ uvicorn.run("controlplane:app",host="127.0.0.1",port=int(sys.argv[1]),access_log
             page.get_by_role("button",name="Refresh Azure Standard_D2s_v5 · West Europe").click()
             expect(page.get_by_text("Lowest cached estimate:",exact=False)).to_be_visible()
             expect(page.locator("#retailCards").get_by_text("Range: $0.00.",exact=False)).to_be_visible()
+            with page.expect_download() as quote_info:
+                page.get_by_role("button",name="Download retail quote snapshot").click()
+            snapshot=json.loads(Path(quote_info.value.path()).read_text())
+            assert snapshot["schema_version"]==1
+            assert snapshot["kind"]=="azure_public_retail_quote_snapshot"
+            assert snapshot["assumed_monthly_hours"]==730
+            assert "Range: $0.00" in snapshot["comparison"]
+            assert {q["preset"] for q in snapshot["quotes"]}=={"centralindia","eastus","westeurope"}
+            assert all(q["last_success"]["summary"]["estimated_monthly_usd"]=="73.73" for q in snapshot["quotes"])
+            assert all(q["last_success"]["observed_at"]==q["latest_attempt"]["observed_at"] for q in snapshot["quotes"])
+            assert token not in json.dumps(snapshot)
             reviewer=issue("reviewer-one","reviewer")
             viewer=issue("viewer-one","viewer")
             page.get_by_role("button",name="Create review").click()
