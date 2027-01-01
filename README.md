@@ -22,15 +22,29 @@ Decisions require a separate principal. The workspace accepts normalized inputs 
 
 [Verified service CI](https://github.com/harsh-h4x/PraetorCloud/actions/runs/52101468392): six jobs passed, including 37 Python tests and 12 JavaScript assertions.
 
-**Quick local development** (Python 3.12):
+**Quick local development** (Python 3.12, from the repository root):
+
+Linux/macOS:
 
 ```sh
-python -m pip install -r requirements-test.txt
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-service.txt
 export DATABASE_URL=sqlite:///praetor.db
-python controlplane.py provision-org laboratory
-# Privately store the one-time random token printed above. Do not paste it in shell history.
-uvicorn controlplane:app --host 127.0.0.1 --port 8080 --no-access-log
+.venv/bin/python controlplane.py provision-org laboratory
+.venv/bin/python -m uvicorn controlplane:app --host 127.0.0.1 --port 8080 --no-access-log
 ```
+
+Windows PowerShell (no activation or execution-policy change needed):
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-service.txt
+$env:DATABASE_URL = 'sqlite:///praetor.db'
+.\.venv\Scripts\python.exe controlplane.py provision-org laboratory
+.\.venv\Scripts\python.exe -m uvicorn controlplane:app --host 127.0.0.1 --port 8080 --no-access-log
+```
+
+Provision the organization **once per database**. Keep the one-time token in a password manager and paste it only into the local workspace login. On subsequent launches, set the same database URL and restart Uvicorn without repeating provisioning. A new shell needs the environment variable set again. If port 8080 is already occupied, stop the earlier local server or choose another port and open its corresponding URL. Install `requirements-test.txt` instead when running the test suite.
 
 Open http://127.0.0.1:8080/ after starting the service to sign in with the generated token, issue reviewer credentials, submit normalized inputs, record an independent decision, and download evidence. Browser tokens are retained only in tab memory.
 
